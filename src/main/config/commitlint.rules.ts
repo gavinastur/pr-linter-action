@@ -6,20 +6,33 @@ import { type Plugin, type QualifiedRules, type Rule, RuleConfigSeverity } from 
 
 export const HELP_URL = 'https://github.com/conventional-changelog/commitlint/#what-is-commitlint';
 
-const SCOPE_JIRA = 'JIRA-';
+export interface LintConfig {
+  rules: QualifiedRules;
+  plugins: Record<string, Plugin>;
+}
 
-const scopeJira: Rule = ({ scope }) => {
-  if (!scope?.toUpperCase().trim().startsWith(SCOPE_JIRA)) {
-    return [true];
+/**
+ * Builds the rules: commitlint's conventional config, plus a rule that a scope starting with
+ * `scopePrefix` in any case (e.g. `jira-123`) must use it exactly as written (`JIRA-123`).
+ * An empty prefix turns that rule off.
+ */
+export const createLintConfig = (scopePrefix: string): LintConfig => {
+  const rules = { ...(configConventional.rules as QualifiedRules) };
+  const prefix = scopePrefix.trim();
+  if (!prefix) {
+    return { rules, plugins: {} };
   }
-  return [scope.trim().startsWith(SCOPE_JIRA), `scope should have uppercase ${SCOPE_JIRA} prefix`];
-};
 
-export const rules: QualifiedRules = {
-  ...(configConventional.rules as QualifiedRules),
-  'scope-jira': [RuleConfigSeverity.Error, 'always'],
-};
+  const scopePrefixCase: Rule = ({ scope }) => {
+    const trimmed = scope?.trim();
+    if (!trimmed?.toUpperCase().startsWith(prefix.toUpperCase())) {
+      return [true];
+    }
+    return [trimmed.startsWith(prefix), `scope should have ${prefix} prefix (case-sensitive)`];
+  };
 
-export const plugins: Record<string, Plugin> = {
-  local: { rules: { 'scope-jira': scopeJira } },
+  return {
+    rules: { ...rules, 'scope-prefix-case': [RuleConfigSeverity.Error, 'always'] },
+    plugins: { local: { rules: { 'scope-prefix-case': scopePrefixCase } } },
+  };
 };

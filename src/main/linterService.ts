@@ -1,17 +1,12 @@
-import { error, setFailed } from '@actions/core';
+import { error, getInput, setFailed } from '@actions/core';
 import { context } from '@actions/github';
 import lint from '@commitlint/lint';
 import type { LintOptions, LintOutcome } from '@commitlint/types';
 import createPreset from 'conventional-changelog-conventionalcommits';
-import { HELP_URL, plugins, rules } from './config/commitlint.rules.js';
+import { createLintConfig, HELP_URL } from './config/commitlint.rules.js';
 
-const lintOptions: LintOptions = {
-  // The preset's typings declare its return type as `{}`, but it returns { parser, writer, ... }.
-  parserOpts: (createPreset() as { parser: LintOptions['parserOpts'] }).parser,
-  plugins,
-  // commitlint's default ignores (merge, revert, fixup!, semver, ...) are meant for commits, not PR titles
-  defaultIgnores: false,
-};
+// The preset's typings declare its return type as `{}`, but it returns { parser, writer, ... }.
+const parserOpts = (createPreset() as { parser: LintOptions['parserOpts'] }).parser;
 
 export const prlint = async (): Promise<void> => {
   console.log('prlint: Running');
@@ -28,7 +23,13 @@ export const prlint = async (): Promise<void> => {
     }
     console.log(`prlint: pull request title: ${prTitle}`);
 
-    const lintOutcome: LintOutcome = await lint(prTitle, rules, lintOptions);
+    const { rules, plugins } = createLintConfig(getInput('jira-prefix') ?? '');
+    const lintOutcome: LintOutcome = await lint(prTitle, rules, {
+      parserOpts,
+      plugins,
+      // commitlint's default ignores (merge, revert, fixup!, semver, ...) are meant for commits, not PR titles
+      defaultIgnores: false,
+    });
     if (!lintOutcome.valid) {
       lintOutcome.errors.forEach((err) => {
         console.error('prlint:', err.message);

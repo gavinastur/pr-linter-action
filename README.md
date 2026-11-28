@@ -1,40 +1,73 @@
-# Pull Request Linter Action
+# PR Linter Action
 
 [![PR Lint Tests](https://github.com/gavinastur/pr-linter-action/actions/workflows/pr-lint-tests.yml/badge.svg)](https://github.com/gavinastur/pr-linter-action/actions/workflows/pr-lint-tests.yml)
 [![Release](https://github.com/gavinastur/pr-linter-action/actions/workflows/release.yml/badge.svg)](https://github.com/gavinastur/pr-linter-action/actions/workflows/release.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-A GitHub action that enforces conventional commit spec on pull requests to ensure a clean commit history. see https://www.conventionalcommits.org/
+Lint pull request titles against the [Conventional Commits](https://www.conventionalcommits.org/) spec.
 
-## Features
-
-Uses [`@commitlint/config-conventional`](https://github.com/conventional-changelog/commitlint) plus a `scope-jira` rule, defined in `src/main/config/commitlint.rules.ts`.
+If you squash merge, the PR title becomes the commit message on your main branch. Checking it on the PR keeps that history consistent and lets tools like semantic-release work out versions and release notes from it.
 
 ## Usage
 
-Add the following to a workflow `.yml` file in the `/.github/workflows` directory of your repo.
-This is a JavaScript action that runs on the runner's built-in Node.js 24. It does not change the Node version for the rest of your job.
-
 ```yaml
-steps:
-  - name: PR Lint
-    uses: gavinastur/pr-linter-action@v1
+name: PR title
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Lint PR title
+        uses: gavinastur/pr-linter-action@v2
 ```
 
-The action only reads the pull request title from the event payload, so it does not need an `actions/checkout` step.
+- `edited` re-runs the check when the title changes.
+- `synchronize` re-runs it on new commits. Without it, a required check is missing on the new head commit and the PR stays blocked.
+- No `actions/checkout` step is needed: the action only reads the title from the event payload.
+- It runs on GitHub's built-in Node.js 24 runtime and does not change the Node version for the rest of your job.
 
-## Commit and PR conventions
+## Inputs
 
-> **Note:** Only the PR title is validated, not the PR body.
+| Input | Default | Description |
+|---|---|---|
+| `jira-prefix` | `JIRA-` | Scope prefix that must match case exactly when used: `feat(JIRA-123): ...` passes, `feat(jira-123): ...` fails. Scopes without the prefix are not affected. Set to `''` to turn this rule off. |
 
-Commits should follow the convention `chore: readme update` or `fix(nav-123): my new feature` otherwise the build will fail. For complex examples see the link below.
-PR titles which form the commit to the main branch must contain the following convention so that we can build an informative semantic changelog
+```yaml
+      - uses: gavinastur/pr-linter-action@v2
+        with:
+          jira-prefix: PROJ-   # or '' to turn the rule off
+```
 
-`chore:` non functional change to the codebase (this correlates with PATCH in Semantic Versioning).
-`fix:` patches a bug in your codebase (this correlates with PATCH).
-`feat:` new feature to the codebase (this correlates with MINOR).
+## What it checks
 
-More information on the spec including further options are available here https://www.conventionalcommits.org/ you can also check the rules in (`src/main/config/commitlint.rules.ts`)
+The rules from [`@commitlint/config-conventional`](https://github.com/conventional-changelog/commitlint/tree/master/%40commitlint/config-conventional) that apply to a single line, plus the scope prefix rule:
+
+- **Format:** `type(optional scope): subject`, at most 100 characters, with no leading or trailing whitespace.
+- **Type:** one of `build`, `chore`, `ci`, `docs`, `feat`, `fix`, `perf`, `refactor`, `revert`, `style`, `test`, in lower case.
+- **Subject:** not empty, not in sentence case, start case, PascalCase or UPPER CASE, and no trailing full stop.
+- **Scope prefix:** see `jira-prefix` above.
+
+Unlike commitlint's defaults for commits, titles such as `Merge branch ...`, `Revert "..."` or `fixup! ...` are not skipped: they fail like any other title without a type.
+
+| Title | Result |
+|---|---|
+| `feat: add dark mode` | ✅ |
+| `fix(JIRA-123): handle empty input` | ✅ |
+| `chore(deps): update dependency foo to v2` | ✅ |
+| `feat!: drop Node 20 support` | ✅ breaking change |
+| `Add dark mode` | ❌ missing type |
+| `bug: handle empty input` | ❌ unknown type |
+| `fix: Handle empty input` | ❌ sentence-case subject |
+| `fix(jira-123): handle empty input` | ❌ scope prefix case |
+
+Only the PR title is checked, not the description or the individual commits.
 
 ## Notes for maintainers
 

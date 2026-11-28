@@ -29,6 +29,8 @@ describe('PR Linter', () => {
   beforeEach(() => {
     setFailedSpy = vi.spyOn(actionCore, 'setFailed');
     errorSpy = vi.spyOn(actionCore, 'error');
+    // The runner passes action.yml's default when the caller does not set jira-prefix.
+    vi.mocked(actionCore.getInput).mockReturnValue('JIRA-');
   });
 
   afterEach(() => {
@@ -76,7 +78,7 @@ describe('PR Linter', () => {
 
       await prlint();
       expect(errorSpy).toHaveBeenCalledTimes(1);
-      expect(errorSpy).toHaveBeenNthCalledWith(1, '- scope should have uppercase JIRA- prefix');
+      expect(errorSpy).toHaveBeenNthCalledWith(1, '- scope should have JIRA- prefix (case-sensitive)');
       expect(setFailedSpy).toHaveBeenCalledTimes(1);
       expect(setFailedSpy).toHaveBeenCalledWith(
         'Pull Request title does not conform to the conventional commit spec. For help see: https://github.com/conventional-changelog/commitlint/#what-is-commitlint',
@@ -85,6 +87,26 @@ describe('PR Linter', () => {
 
     test('that prlint should pass when pull request scope has uppercase JIRA-', async () => {
       setCtx('feat(JIRA-123): ya de da', 'chore_fix-something');
+
+      await prlint();
+      expect(errorSpy).toHaveBeenCalledTimes(0);
+      expect(setFailedSpy).toHaveBeenCalledTimes(0);
+    });
+
+    test('that prlint should enforce a custom jira-prefix', async () => {
+      vi.mocked(actionCore.getInput).mockReturnValue('PROJ-');
+      setCtx('feat(proj-42): ya de da', 'chore_fix-something');
+
+      await prlint();
+      expect(actionCore.getInput).toHaveBeenCalledWith('jira-prefix');
+      expect(errorSpy).toHaveBeenCalledTimes(1);
+      expect(errorSpy).toHaveBeenNthCalledWith(1, '- scope should have PROJ- prefix (case-sensitive)');
+      expect(setFailedSpy).toHaveBeenCalledTimes(1);
+    });
+
+    test('that prlint should not check the scope prefix when jira-prefix is empty', async () => {
+      vi.mocked(actionCore.getInput).mockReturnValue('');
+      setCtx('feat(jira-123): ya de da', 'chore_fix-something');
 
       await prlint();
       expect(errorSpy).toHaveBeenCalledTimes(0);
