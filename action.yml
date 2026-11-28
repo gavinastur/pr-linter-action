@@ -1,6 +1,14 @@
 name: PR Linter Action
-description: A GitHub action that enforces conventional commit spec on pull request titles to ensure a clean commit history.
+description: Lint pull request titles against the Conventional Commits spec, so squash merges keep a clean, releasable history.
 author: Gavin Astur
+inputs:
+  jira-prefix:
+    description: >-
+      Scope prefix that must match case exactly when used, e.g. with the default `JIRA-`,
+      `feat(JIRA-123): ...` passes and `feat(jira-123): ...` fails. Scopes without the prefix
+      are not affected. Set to an empty string to turn this rule off.
+    required: false
+    default: JIRA-
 runs:
   using: node24
   main: dist/index.mjs

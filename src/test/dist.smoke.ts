@@ -27,15 +27,19 @@ after(() => {
   rmSync(dir, { recursive: true, force: true });
 });
 
-const runAction = (eventName: string, payload: object) => {
+// The runner passes each input as INPUT_<NAME>, using action.yml's default when the caller sets nothing.
+const DEFAULT_INPUTS = { 'jira-prefix': 'JIRA-' };
+
+const runAction = (eventName: string, payload: object, inputs: Record<string, string> = DEFAULT_INPUTS) => {
   const eventPath = join(dir, 'event.json');
   writeFileSync(eventPath, JSON.stringify(payload));
+  const inputEnv = Object.fromEntries(Object.entries(inputs).map(([name, value]) => [`INPUT_${name.toUpperCase()}`, value]));
   const result = spawnSync(process.execPath, [join(dir, 'index.mjs')], {
     cwd: dir,
     encoding: 'utf8',
     // Only pass what the action needs, so runner variables (GITHUB_OUTPUT, GITHUB_STEP_SUMMARY, ...)
     // from the CI job running these tests don't leak into the child process.
-    env: { PATH: process.env.PATH, GITHUB_EVENT_NAME: eventName, GITHUB_EVENT_PATH: eventPath },
+    env: { PATH: process.env.PATH, GITHUB_EVENT_NAME: eventName, GITHUB_EVENT_PATH: eventPath, ...inputEnv },
   });
   const errors = result.stdout
     .split('\n')
@@ -44,9 +48,15 @@ const runAction = (eventName: string, payload: object) => {
   return { status: result.status, errors, stderr: result.stderr };
 };
 
-const runForTitle = (title: unknown) => runAction('pull_request', { pull_request: { title } });
+const runForTitle = (title: unknown, inputs?: Record<string, string>) => runAction('pull_request', { pull_request: { title } }, inputs);
 
 describe('dist/index.mjs', () => {
+  test('skips the scope prefix rule when jira-prefix is empty', () => {
+    const { status, errors, stderr } = runForTitle('feat(jira-123): ya de da', { 'jira-prefix': '' });
+    assert.deepEqual(errors, [], stderr);
+    assert.equal(status, 0, stderr);
+  });
+
   for (const title of ['feat: add thing', 'fix(JIRA-123): handle empty input', 'chore(deps): update dependency foo to v2']) {
     test(`passes a valid title: ${title}`, () => {
       const { status, errors, stderr } = runForTitle(title);
@@ -57,7 +67,7 @@ describe('dist/index.mjs', () => {
 
   const failures: Array<{ title: unknown; expected: string }> = [
     { title: 'bug: ya de da', expected: '- type must be one of' },
-    { title: 'feat(jira-123): ya de da', expected: '- scope should have uppercase JIRA- prefix' },
+    { title: 'feat(jira-123): ya de da', expected: '- scope should have JIRA- prefix (case-sensitive)' },
     { title: 'fix: Sentence case', expected: '- subject must not be sentence-case' },
     { title: 'Merge branch foo', expected: '- type may not be empty' },
     { title: '   ', expected: 'Pull Request title is missing or empty' },
