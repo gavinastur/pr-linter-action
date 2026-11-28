@@ -16488,6 +16488,21 @@ var ExitCode;
 	ExitCode[ExitCode["Failure"] = 1] = "Failure";
 })(ExitCode || (ExitCode = {}));
 /**
+* Gets the value of an input.
+* Unless trimWhitespace is set to false in InputOptions, the value is also trimmed.
+* Returns an empty string if the value is not defined.
+*
+* @param     name     name of the input to get
+* @param     options  optional. See InputOptions.
+* @returns   string
+*/
+function getInput(name, options) {
+	const val = process.env[`INPUT_${name.replace(/ /g, "_").toUpperCase()}`] || "";
+	if (options && options.required && !val) throw new Error(`Input required and not supplied: ${name}`);
+	if (options && options.trimWhitespace === false) return val;
+	return val.trim();
+}
+/**
 * Sets the action status to failed.
 * When the action exits it will be with an exit code of 1
 * @param message add error issue message
@@ -22851,22 +22866,33 @@ var lib_default = {
 };
 // src/main/config/commitlint.rules.ts
 const HELP_URL = "https://github.com/conventional-changelog/commitlint/#what-is-commitlint";
-const SCOPE_JIRA = "JIRA-";
-const scopeJira = ({ scope }) => {
-	if (!scope?.toUpperCase().trim().startsWith(SCOPE_JIRA)) return [true];
-	return [scope.trim().startsWith(SCOPE_JIRA), `scope should have uppercase ${SCOPE_JIRA} prefix`];
+/**
+* Builds the rules: commitlint's conventional config, plus a rule that a scope starting with
+* `scopePrefix` in any case (e.g. `jira-123`) must use it exactly as written (`JIRA-123`).
+* An empty prefix turns that rule off.
+*/
+const createLintConfig = (scopePrefix) => {
+	const rules = { ...lib_default.rules };
+	const prefix = scopePrefix.trim();
+	if (!prefix) return {
+		rules,
+		plugins: {}
+	};
+	const scopePrefixCase = ({ scope }) => {
+		const trimmed = scope?.trim();
+		if (!trimmed?.toUpperCase().startsWith(prefix.toUpperCase())) return [true];
+		return [trimmed.startsWith(prefix), `scope should have ${prefix} prefix (case-sensitive)`];
+	};
+	return {
+		rules: {
+			...rules,
+			"scope-prefix-case": [RuleConfigSeverity.Error, "always"]
+		},
+		plugins: { local: { rules: { "scope-prefix-case": scopePrefixCase } } }
+	};
 };
-const rules = {
-	...lib_default.rules,
-	"scope-jira": [RuleConfigSeverity.Error, "always"]
-};
-const plugins = { local: { rules: { "scope-jira": scopeJira } } };
 // src/main/linterService.ts
-const lintOptions = {
-	parserOpts: createPreset().parser,
-	plugins,
-	defaultIgnores: false
-};
+const parserOpts = createPreset().parser;
 const prlint = async () => {
 	console.log("prlint: Running");
 	try {
@@ -22874,7 +22900,12 @@ const prlint = async () => {
 		const prTitle = context.payload.pull_request.title;
 		if (typeof prTitle !== "string" || !prTitle.trim()) throw new Error("Pull Request title is missing or empty");
 		console.log(`prlint: pull request title: ${prTitle}`);
-		const lintOutcome = await lint(prTitle, rules, lintOptions);
+		const { rules, plugins } = createLintConfig(getInput("jira-prefix") ?? "");
+		const lintOutcome = await lint(prTitle, rules, {
+			parserOpts,
+			plugins,
+			defaultIgnores: false
+		});
 		if (!lintOutcome.valid) {
 			lintOutcome.errors.forEach((err) => {
 				console.error("prlint:", err.message);
