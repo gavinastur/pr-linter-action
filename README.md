@@ -35,14 +35,14 @@ jobs:
 
 ## Inputs
 
-| Input | Default | Description |
-|---|---|---|
+| Input         | Default | Description                                                                                                                                                                                    |
+| ------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `jira-prefix` | `JIRA-` | Scope prefix that must match case exactly when used: `feat(JIRA-123): ...` passes, `feat(jira-123): ...` fails. Scopes without the prefix are not affected. Set to `''` to turn this rule off. |
 
 ```yaml
-      - uses: gavinastur/pr-linter-action@v2
-        with:
-          jira-prefix: PROJ-   # or '' to turn the rule off
+- uses: gavinastur/pr-linter-action@v2
+  with:
+    jira-prefix: PROJ- # or '' to turn the rule off
 ```
 
 ## What it checks
@@ -56,16 +56,16 @@ The rules from [`@commitlint/config-conventional`](https://github.com/convention
 
 Unlike commitlint's defaults for commits, titles such as `Merge branch ...`, `Revert "..."` or `fixup! ...` are not skipped: they fail like any other title without a type.
 
-| Title | Result |
-|---|---|
-| `feat: add dark mode` | ✅ |
-| `fix(JIRA-123): handle empty input` | ✅ |
-| `chore(deps): update dependency foo to v2` | ✅ |
-| `feat!: drop Node 20 support` | ✅ breaking change |
-| `Add dark mode` | ❌ missing type |
-| `bug: handle empty input` | ❌ unknown type |
-| `fix: Handle empty input` | ❌ sentence-case subject |
-| `fix(jira-123): handle empty input` | ❌ scope prefix case |
+| Title                                      | Result                   |
+| ------------------------------------------ | ------------------------ |
+| `feat: add dark mode`                      | ✅                       |
+| `fix(JIRA-123): handle empty input`        | ✅                       |
+| `chore(deps): update dependency foo to v2` | ✅                       |
+| `feat!: drop Node 20 support`              | ✅ breaking change       |
+| `Add dark mode`                            | ❌ missing type          |
+| `bug: handle empty input`                  | ❌ unknown type          |
+| `fix: Handle empty input`                  | ❌ sentence-case subject |
+| `fix(jira-123): handle empty input`        | ❌ scope prefix case     |
 
 Only the PR title is checked, not the description or the individual commits.
 
